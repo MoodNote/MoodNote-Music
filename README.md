@@ -15,7 +15,7 @@ download_music.py  →  enrich_genres.py  →  clean_music.py
 | Bước | File                | Input                                              | Output                                              |
 | ---- | ------------------- | -------------------------------------------------- | --------------------------------------------------- |
 | 1    | `download_music.py` | HuggingFace (3 datasets, streaming) + artist lists | `music_filtered.csv` (snake_case, đã lọc allowlist) |
-| 2    | `enrich_genres.py`  | `music_filtered.csv` + HuggingFace (genre dataset) | `music_enriched.csv` (+ cột `track_genre`)          |
+| 2    | `enrich_genres.py`  | `music_filtered.csv` + HuggingFace (genre dataset) | `music_enriched.csv` (+ cột `track_genre`, `lyric_emotion`, `is_rap`)          |
 | 3    | `clean_music.py`    | `music_enriched.csv`                               | `music.csv` / `music.json` / `music.parquet`        |
 
 Genre match rate hiện ~9% — giới hạn cấu trúc do dataset genre (114k dòng, sample cân bằng 125 genre, thiên nhạc phương Tây) ít overlap với allowlist nghệ sĩ VN/K-pop/quốc tế, không phải bug.
@@ -64,7 +64,7 @@ Thêm/bớt nghệ sĩ trực tiếp trong 3 file JSON, không cần sửa code.
 | `trackName`        | string | Tên bài hát                                                                                                                                                              |
 | `artists`          | string | Nghệ sĩ (phân cách bởi `, `)                                                                                                                                             |
 | `popularity`       | int    | Độ phổ biến Spotify (0–100, nullable)                                                                                                                                    |
-| `isExplicit`       | bool   | Nội dung 18+                                                                                                                                                             |
+| `isExplicit`       | bool   | Nội dung 18+. Nguồn noelmurti ghi `Yes`/`No`, nguồn abhiramag không có (null)                                                                                            |
 | `durationMs`       | int    | Thời lượng (ms)                                                                                                                                                          |
 | `danceability`     | float  |                                                                                                                                                                          |
 | `energy`           | float  |                                                                                                                                                                          |
@@ -80,6 +80,7 @@ Thêm/bớt nghệ sĩ trực tiếp trong 3 file JSON, không cần sửa code.
 | `tempoBpm`         | float  | BPM. victorhu/abhiramag: BPM gốc; noelmurti: `round(tempo_gốc*169 + 31)` (xem lưu ý dưới)                                                                                |
 | `trackGenre`       | string | Thể loại, phân cách bởi `\|` khi có nhiều genre (nullable)                                                                                                               |
 | `source`           | string | Nguồn của dòng: `victorhu` / `maharshipandya` / `noelmurti` / `abhiramag`                                                                                                |
+| `sadUnfit`         | bool   | `true` = không hợp nhật ký buồn: lời gắn nhãn joy / love / surprise, hoặc có nghệ sĩ rap. Không có nhãn thì `false`                                                      |
 
 ### Lưu ý dòng không có `trackId`
 

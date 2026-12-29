@@ -23,7 +23,7 @@ RENAME = {
 df = df.rename(columns=RENAME)
 
 # File checkpoint cũ (trước khi download_music.py giữ mode/source) vẫn chạy được: thiếu cột thì để null.
-for col in ("mode", "source"):
+for col in ("mode", "source", "lyric_emotion", "is_rap"):
     if col not in df.columns:
         df[col] = pd.NA
 
@@ -65,8 +65,9 @@ df = df.drop(columns=["_dedup_key", "_has_id", "_src_rank", "_pop"])
 print(f"Sau dedup name+artists (chuẩn hoá): {len(df)} (loại {n_before - len(df)})")
 
 # ── Ép dtype ───────────────────────────────────────────────────────────────
-_TRUE  = {True, "True", "true", "1", 1}
-_FALSE = {False, "False", "false", "0", 0}
+# noelmurti ghi "Yes" / "No", các nguồn khác ghi True / False.
+_TRUE  = {True, "True", "true", "1", 1, "Yes"}
+_FALSE = {False, "False", "false", "0", 0, "No"}
 
 def to_bool(v: object) -> bool | pd.NA:
     if v in _TRUE:
@@ -75,7 +76,10 @@ def to_bool(v: object) -> bool | pd.NA:
         return False
     return pd.NA
 
+_has_explicit = df["isExplicit"].notna()
 df["isExplicit"] = df["isExplicit"].apply(to_bool).astype("boolean")
+# Giá trị lạ không được âm thầm thành null: backend coi null là không explicit.
+assert df.loc[_has_explicit, "isExplicit"].notna().all()
 
 for col in ("popularity", "durationMs", "key", "mode"):
     df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
@@ -87,13 +91,18 @@ AUDIO_FEATURES = [
 for col in AUDIO_FEATURES:
     df[col] = pd.to_numeric(df[col], errors="coerce")
 
+# Bài không hợp nhật ký buồn: lời vui / yêu đời / bất ngờ, hoặc có nghệ sĩ rap (enrich_genres.py, bước 5).
+# Nhãn lời do máy gắn và có sai, nên chỉ dùng để loại; bài không có nhãn vẫn được giữ (false).
+HAPPY_LYRICS = {"joy", "love", "surprise"}
+df["sadUnfit"] = df["lyric_emotion"].isin(HAPPY_LYRICS) | df["is_rap"].eq(True).fillna(False).astype(bool)
+
 # Chỉ giữ các fields cần thiết
 KEEP = [
     "trackId", "trackName", "artists",
     "popularity", "isExplicit", "durationMs",
     "danceability", "energy", "key", "mode", "loudness",
     "speechiness", "acousticness", "instrumentalness",
-    "liveness", "valence", "tempo", "trackGenre", "source",
+    "liveness", "valence", "tempo", "trackGenre", "source", "sadUnfit",
 ]
 KEEP = [c for c in KEEP if c in df.columns]
 df = df[KEEP].reset_index(drop=True)
@@ -145,6 +154,7 @@ df["tempo"] = ((df["tempoBpm"] - TEMPO_MIN_BPM) / TEMPO_RANGE_BPM).clip(0, 1)
 
 assert not any(c.startswith("mood_") for c in df.columns)
 assert df["isExplicit"].dtype.name == "boolean"
+assert df["sadUnfit"].dtype == bool
 assert not df.duplicated(subset=["trackName", "artists"]).any()
 assert dedup_keys.is_unique
 assert df["trackId"].dropna().is_unique
@@ -156,6 +166,7 @@ assert df["tempo"].between(0, 1).all()
 assert df["mode"].dropna().isin([0, 1]).all()
 assert df["key"].dropna().between(0, 11).all()
 print(f"Có mode: {df['mode'].notna().sum()} / {len(df)}")
+print(f"Không hợp nhật ký buồn (sadUnfit): {df['sadUnfit'].sum()} / {len(df)}")
 
 # tempoBpm đứng ngay sau tempo
 cols = list(df.columns)
